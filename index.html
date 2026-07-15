@@ -127,8 +127,9 @@
   .textlink{font-size:15px; color:var(--muted); font-weight:600; padding:6px 8px; background:none;}
   .textlink.accent{color:var(--red);}
 
+  #editorScroll{flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch; min-height:0;}
   #previewWrap{position:relative; background:#000; margin:0 12px; border-radius:16px; overflow:hidden;
-    aspect-ratio:9/16; max-height:46vh; width:auto; align-self:center; margin-inline:auto;}
+    aspect-ratio:9/16; max-height:40vh; width:auto; align-self:center; margin-inline:auto;}
   #tlVideo{width:100%; height:100%; object-fit:cover; display:block; background:#000;}
   #tlPlay{position:absolute; inset:0; display:grid; place-items:center; background:#0003; transition:.15s;}
   #tlPlay span{width:64px; height:64px; border-radius:50%; background:#000a; backdrop-filter:blur(6px);
@@ -165,6 +166,33 @@
 
   #trimPanel{max-height:0; overflow:hidden; transition:max-height .22s ease; margin:0 12px;}
   #trimPanel.open{max-height:220px;}
+
+  /* drag handles on selected segment */
+  .handle{position:absolute; top:0; bottom:0; width:18px; display:grid; place-items:center;
+    z-index:4; touch-action:none; cursor:ew-resize;}
+  .handle.l{left:-3px;} .handle.r{right:-3px;}
+  .handle i{width:4px; height:28px; border-radius:3px; background:var(--red); box-shadow:0 0 0 3px #000a;}
+
+  /* AutoCut panel */
+  #autoPanel{max-height:0; overflow:hidden; transition:max-height .22s ease; margin:0 12px;}
+  #autoPanel.open{max-height:360px;}
+  .ap-inner{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:8px;}
+  .ap-title{font-size:16px; font-weight:800; margin-bottom:4px;}
+  .ap-desc{font-size:12px; color:var(--muted); line-height:1.5; margin-bottom:12px;}
+  .ap-row{display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; font-size:14px; font-weight:600;}
+  .ap-slide{margin-bottom:10px;}
+  .ap-slide .lab{display:flex; justify-content:space-between; font-family:var(--mono); font-size:11px;
+    color:var(--muted); margin-bottom:3px; text-transform:uppercase; letter-spacing:.08em;}
+  .ap-slide .lab span:last-child{color:var(--ink);}
+  #runAuto{width:100%; padding:14px; border-radius:12px; background:var(--red); color:#fff;
+    font-size:16px; font-weight:700; box-shadow:0 6px 20px var(--red-dim); margin-top:4px;}
+  #runAuto:disabled{opacity:.6; box-shadow:none;}
+  #autoMsg{text-align:center; font-size:12px; color:var(--muted); margin-top:9px; min-height:15px; line-height:1.4;}
+  .tool.accent{border-color:var(--red);}
+  .tool.accent .i{color:var(--red);}
+  .ehead .right{display:flex; align-items:center; gap:2px;}
+  #undoBtn{font-size:19px; padding:6px 10px; color:var(--muted); background:none;}
+  #undoBtn:disabled{opacity:.3;}
   .tp-inner{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-top:8px;}
   .tp-head{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;}
   .tp-vals{font-family:var(--mono); font-size:12px; color:var(--muted);}
@@ -173,7 +201,7 @@
     font-size:10px; color:var(--muted); margin-bottom:2px; text-transform:uppercase; letter-spacing:.1em;}
   .tp-slider{margin-bottom:4px;}
 
-  #editorFoot{margin-top:auto; padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);
+  #editorFoot{flex:0 0 auto; padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);
     border-top:1px solid var(--line); background:var(--bg);}
   .totalRow{display:flex; justify-content:space-between; margin-bottom:10px; font-family:var(--mono);
     font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.1em;}
@@ -260,9 +288,10 @@
   <div class="ehead">
     <button class="textlink" id="startOver">Start over</button>
     <h2>Edit</h2>
-    <button class="textlink accent" id="addClip">＋ Clip</button>
+    <div class="right"><button id="undoBtn" disabled>↺</button><button class="textlink accent" id="addClip">＋ Clip</button></div>
   </div>
 
+  <div id="editorScroll">
   <div id="previewWrap">
     <video id="tlVideo" playsinline webkit-playsinline></video>
     <button id="tlPlay"><span>▶</span></button>
@@ -280,6 +309,7 @@
   <div class="toolbar">
     <button class="tool" id="btnSplit"><span class="i">✂</span>Split</button>
     <button class="tool" id="btnTrim"><span class="i">⇔</span>Trim</button>
+    <button class="tool accent" id="btnAuto"><span class="i">✨</span>Auto</button>
     <button class="tool" id="btnLeft"><span class="i">◀</span>Left</button>
     <button class="tool" id="btnRight"><span class="i">▶</span>Right</button>
     <button class="tool danger" id="btnDelete"><span class="i">🗑</span>Delete</button>
@@ -294,6 +324,21 @@
       <div class="tp-slider"><div class="lab"><span>End</span><span>out</span></div>
         <input type="range" id="outRange" min="0" max="1000" value="1000"></div>
     </div>
+  </div>
+
+  <div id="autoPanel">
+    <div class="ap-inner">
+      <div class="ap-title">✨ AutoCut</div>
+      <div class="ap-desc">Scans the selected clip's audio and removes silent gaps and low-volume filler sounds. Splits into keep-pieces you can still tweak or undo.</div>
+      <label class="ap-row"><span>Cut fillers (uh, um, mm, hmm)</span><div class="switch on" id="fillerSwitch"></div></label>
+      <div class="ap-slide"><div class="lab"><span>Min gap to cut</span><span id="minGapVal">0.6s</span></div>
+        <input type="range" id="minGap" min="15" max="200" value="60"></div>
+      <div class="ap-slide"><div class="lab"><span>Sensitivity</span><span id="sensVal">Medium</span></div>
+        <input type="range" id="sensRange" min="0" max="100" value="60"></div>
+      <button id="runAuto">✨ Run AutoCut</button>
+      <div id="autoMsg"></div>
+    </div>
+  </div>
   </div>
 
   <div id="editorFoot">
@@ -333,6 +378,10 @@ $("#mirrorSwitch").addEventListener("click", e=>{ cfg.mirror=!cfg.mirror; e.targ
    timeline[] = ordered segments: {id, sourceId, in, out, thumb}
 ------------------------------- */
 let sources=[], timeline=[], selId=null, nextSrc=1, nextSeg=1;
+const PXPS=26;                         // timeline pixels per second
+let history=[];                        // undo snapshots
+let dragH=null, seekRAF=0, pendingSeek=null;   // edge-drag state
+let fillerOn=true;                     // AutoCut: cut fillers
 function srcOf(seg){ return seg && sources.find(s=>s.id===seg.sourceId); }
 function segDur(seg){ return Math.max(0, seg.out-seg.in); }
 function totalDur(){ return timeline.reduce((a,x)=>a+segDur(x),0); }
@@ -496,7 +545,8 @@ $("#startBtn").addEventListener("click", async ()=>{
 $("#addClip").addEventListener("click", toRecord);
 $("#startOver").addEventListener("click", ()=>{
   vpStop(); sources.forEach(s=>URL.revokeObjectURL(s.url));
-  sources=[]; timeline=[]; selId=null; tlVideo.removeAttribute("src"); tlVideo._srcId=null;
+  sources=[]; timeline=[]; selId=null; history=[]; updateUndoBtn();
+  tlVideo.removeAttribute("src"); tlVideo._srcId=null;
   show("setup");
 });
 
@@ -574,20 +624,78 @@ scrub.addEventListener("input", scrubSeek);
 ["change","touchend","mouseup"].forEach(ev=>scrub.addEventListener(ev,()=>{ scrubbing=false; }));
 
 /* ================= TIMELINE STRIP ================= */
+function segWidth(seg){
+  const vw=$("#strip").clientWidth||(window.innerWidth-32);
+  const maxW=Math.max(90, vw-48);          // keep both edge handles on screen
+  return Math.min(maxW, Math.max(46, segDur(seg)*PXPS));
+}
 function renderStrip(){
   const strip=$("#strip"); strip.innerHTML="";
-  const pxPerSec=26;
-  timeline.forEach((seg,idx)=>{
-    const card=document.createElement("button");
+  timeline.forEach((seg)=>{
+    const card=document.createElement("div");
     card.className="seg"+(seg.id===selId?" sel":"");
-    card.style.width=Math.max(46, segDur(seg)*pxPerSec)+"px";
+    card.style.width=segWidth(seg)+"px";
     card.innerHTML='<img class="t" '+(seg.thumb?'src="'+seg.thumb+'"':'')+' alt="">'+
                    '<span class="len">'+segDur(seg).toFixed(1)+'s</span>';
-    card.addEventListener("click",()=>selectSeg(seg.id,true));
+    card.addEventListener("click",()=>{ if(card._drag) return; selectSeg(seg.id,true); });
+    if(seg.id===selId){
+      const lh=document.createElement("div"); lh.className="handle l"; lh.innerHTML="<i></i>";
+      const rh=document.createElement("div"); rh.className="handle r"; rh.innerHTML="<i></i>";
+      lh.addEventListener("pointerdown",e=>beginHandleDrag(e,"l",seg,card,lh));
+      rh.addEventListener("pointerdown",e=>beginHandleDrag(e,"r",seg,card,rh));
+      card.appendChild(lh); card.appendChild(rh);
+    }
     strip.appendChild(card);
   });
   markActive(findSegAt(vpGlobal).i);
 }
+
+/* ---- draggable edge trim ---- */
+function scheduleSeek(t){ pendingSeek=t; if(seekRAF) return;
+  seekRAF=requestAnimationFrame(()=>{ seekRAF=0; if(pendingSeek==null) return; const t2=pendingSeek; pendingSeek=null;
+    try{ tlVideo.currentTime=t2; }catch(_){} }); }
+function beginHandleDrag(e, side, seg, card, handle){
+  e.preventDefault(); e.stopPropagation();
+  try{ handle.setPointerCapture(e.pointerId); }catch(_){}
+  pushHistory(); card._drag=true; selId=seg.id; vpStop();
+  const s=srcOf(seg), sd=(s&&s.dur)||seg.out;
+  loadSource(seg);
+  dragH={side, seg, sd, card, handle, startX:e.clientX, startIn:seg.in, startOut:seg.out, pid:e.pointerId};
+  handle.addEventListener("pointermove",onHandleMove);
+  handle.addEventListener("pointerup",endHandleDrag);
+  handle.addEventListener("pointercancel",endHandleDrag);
+}
+function onHandleMove(e){ if(!dragH) return; e.preventDefault();
+  const dt=(e.clientX-dragH.startX)/PXPS, seg=dragH.seg;
+  if(dragH.side==="l") seg.in=clamp(dragH.startIn+dt, 0, seg.out-0.3);
+  else seg.out=clamp(dragH.startOut+dt, seg.in+0.3, dragH.sd);
+  dragH.card.style.width=segWidth(seg)+"px";
+  $("#segLen").textContent=segDur(seg).toFixed(1)+"s"; $("#tIn").textContent=fmt(seg.in); $("#tOut").textContent=fmt(seg.out);
+  updateFinal();
+  const s=srcOf(seg); if(s && tlVideo._srcId===s.id) scheduleSeek(dragH.side==="l"?seg.in:seg.out);
+}
+function endHandleDrag(){ if(!dragH) return; const seg=dragH.seg, h=dragH.handle, card=dragH.card;
+  try{ h.releasePointerCapture(dragH.pid); }catch(_){}
+  h.removeEventListener("pointermove",onHandleMove); h.removeEventListener("pointerup",endHandleDrag); h.removeEventListener("pointercancel",endHandleDrag);
+  dragH=null;
+  renderStrip(); updateFinal(); syncTrimPanel(seg);
+  vpStop(); vpApply(segStart(timeline.indexOf(seg)),false);
+  grabThumb(srcOf(seg).url, seg.in).then(t=>{ seg.thumb=t; renderStrip(); });
+  setTimeout(()=>{ if(card) card._drag=false; },60);
+}
+
+/* ---- undo history ---- */
+function snapshot(){ return { tl: timeline.map(s=>({...s})), sel:selId }; }
+function pushHistory(){ history.push(snapshot()); if(history.length>40) history.shift(); updateUndoBtn(); }
+function updateUndoBtn(){ const b=$("#undoBtn"); if(b) b.disabled=history.length===0; }
+function undo(){ if(!history.length) return; const h=history.pop();
+  timeline=h.tl.map(s=>({...s})); selId=h.sel;
+  renderStrip(); updateFinal(); updateToolbar(); updateUndoBtn(); vpStop();
+  if(timeline.length){ const seg=sel()||timeline[0]; selId=seg.id; syncTrimPanel(seg); vpApply(segStart(timeline.indexOf(seg)),false); }
+  else showEmpty();
+  toast("Undone");
+}
+$("#undoBtn").addEventListener("click", undo);
 function markActive(i){ const kids=$("#strip").children;
   for(let k=0;k<kids.length;k++) kids[k].classList.toggle("active", k===i); }
 
@@ -623,13 +731,15 @@ outR.addEventListener("input",()=>{ const seg=sel(); if(!seg) return; const s=sr
   outR.value=(seg.out/sd)*1000; onSegEdited(seg,false); });
 
 $("#btnTrim").addEventListener("click",()=>{ if(!sel()){ toast("Tap a clip first."); return; }
-  const open=$("#trimPanel").classList.toggle("open"); $("#btnTrim").classList.toggle("on",open); });
+  const open=$("#trimPanel").classList.toggle("open"); $("#btnTrim").classList.toggle("on",open);
+  if(open){ $("#autoPanel").classList.remove("open"); $("#btnAuto").classList.remove("on"); } });
 
 /* ================= SPLIT ================= */
 $("#btnSplit").addEventListener("click",()=>{
   if(!timeline.length) return;
   const {i,local}=findSegAt(vpGlobal); const seg=timeline[i]; if(!seg) return;
   if(local<=seg.in+0.15 || local>=seg.out-0.15){ toast("Scrub the playhead into the clip, then split."); return; }
+  pushHistory();
   const a={id:nextSeg++, sourceId:seg.sourceId, in:seg.in, out:local, thumb:seg.thumb};
   const b={id:nextSeg++, sourceId:seg.sourceId, in:local, out:seg.out, thumb:""};
   timeline.splice(i,1,a,b);
@@ -641,13 +751,14 @@ $("#btnSplit").addEventListener("click",()=>{
 
 /* ================= DELETE / REORDER ================= */
 $("#btnDelete").addEventListener("click",()=>{ const seg=sel(); if(!seg) return;
+  pushHistory();
   const i=timeline.indexOf(seg); timeline.splice(i,1);
   const n=timeline[Math.min(i,timeline.length-1)]; selId=n?n.id:null;
   afterStructureChange(); });
 $("#btnLeft").addEventListener("click",()=>moveSel(-1));
 $("#btnRight").addEventListener("click",()=>moveSel(1));
 function moveSel(d){ const seg=sel(); if(!seg) return; const i=timeline.indexOf(seg), j=i+d;
-  if(j<0||j>=timeline.length) return; timeline[i]=timeline[j]; timeline[j]=seg; afterStructureChange(); }
+  if(j<0||j>=timeline.length) return; pushHistory(); timeline[i]=timeline[j]; timeline[j]=seg; afterStructureChange(); }
 
 function afterStructureChange(){
   renderStrip(); updateFinal(); updateToolbar();
@@ -662,6 +773,7 @@ function updateToolbar(){
   const seg=sel(), i=seg?timeline.indexOf(seg):-1, has=timeline.length>0;
   $("#btnSplit").disabled=!has;
   $("#btnTrim").disabled=!seg;
+  $("#btnAuto").disabled=!seg;
   $("#btnDelete").disabled=!seg;
   $("#btnLeft").disabled=!seg||i<=0;
   $("#btnRight").disabled=!seg||i<0||i>=timeline.length-1;
@@ -760,6 +872,95 @@ $("#saveBtn").addEventListener("click", async ()=>{
   if(res==="shared") $("#exportMsg").textContent="Choose “Save Video” to add it to Photos.";
   else if(res==="downloaded") $("#exportMsg").textContent="Downloaded — open it to save to Photos.";
   else $("#exportMsg").textContent="";
+});
+
+/* ================= AUTOCUT ================= */
+$("#fillerSwitch").addEventListener("click",e=>{ fillerOn=!fillerOn; e.target.classList.toggle("on",fillerOn); });
+$("#minGap").addEventListener("input",e=>{ $("#minGapVal").textContent=(+e.target.value/100).toFixed(1)+"s"; setFill(e.target); });
+$("#sensRange").addEventListener("input",e=>{ const v=+e.target.value; $("#sensVal").textContent=v<33?"Low":v<66?"Medium":"High"; setFill(e.target); });
+setFill($("#minGap")); setFill($("#sensRange"));
+
+$("#btnAuto").addEventListener("click",()=>{ if(!sel()){ toast("Tap a clip first."); return; }
+  const open=$("#autoPanel").classList.toggle("open"); $("#btnAuto").classList.toggle("on",open);
+  if(open){ $("#trimPanel").classList.remove("open"); $("#btnTrim").classList.remove("on"); $("#autoMsg").textContent=""; } });
+
+let analyzeCtx=null;
+function getCtx(){ if(!analyzeCtx) analyzeCtx=new AC(); return analyzeCtx; }
+async function ensurePCM(src){
+  if(src._pcm) return;
+  const ab=await src.blob.arrayBuffer();
+  const audio=await getCtx().decodeAudioData(ab.slice(0));
+  const n=audio.length, ch=audio.numberOfChannels, out=new Float32Array(n);
+  for(let c=0;c<ch;c++){ const d=audio.getChannelData(c); for(let i=0;i<n;i++) out[i]+=d[i]/ch; }
+  src._pcm=out; src._sr=audio.sampleRate;
+}
+// Returns keep-intervals [inSec,outSec] within [t0,t1] of the source.
+// Removed regions (silences + fillers) are fully dropped — no outward padding that re-adds them.
+function computeKeeps(pcm, sr, t0, t1, opts){
+  const s0=Math.max(0,Math.floor(t0*sr)), s1=Math.min(pcm.length,Math.floor(t1*sr));
+  const F=Math.max(1,Math.floor(sr*0.02)), nF=Math.floor((s1-s0)/F);   // 20ms frames
+  if(nF<4) return [[t0,t1]];
+  const fps=sr/F;
+  const raw=new Float32Array(nF);
+  for(let i=0;i<nF;i++){ let sum=0; const base=s0+i*F; for(let j=0;j<F;j++){ const x=pcm[base+j]||0; sum+=x*x; } raw[i]=Math.sqrt(sum/F); }
+  const en=new Float32Array(nF);                       // 3-frame smoothing
+  for(let i=0;i<nF;i++){ let a=raw[i],c=1; if(i>0){a+=raw[i-1];c++;} if(i<nF-1){a+=raw[i+1];c++;} en[i]=a/c; }
+  const sorted=Float32Array.from(en).sort();
+  const q=p=>sorted[clamp(Math.floor(p*sorted.length),0,sorted.length-1)];
+  const noise=q(0.08), speech=q(0.85), range=Math.max(1e-6,speech-noise), sens=opts.sens;
+  const hi=noise+range*(0.10+0.14*sens), lo=noise+range*(0.05+0.06*sens);   // sens up -> more aggressive
+  const voiced=new Uint8Array(nF); let on=false;
+  for(let i=0;i<nF;i++){ const e=en[i]; if(!on&&e>hi)on=true; else if(on&&e<lo)on=false; voiced[i]=on?1:0; }
+  const runs=[]; { let i=0; while(i<nF){ let j=i; while(j<nF&&voiced[j]===voiced[i])j++; runs.push({v:voiced[i],a:i,b:j}); i=j; } }
+  const meanOf=r=>{ let s=0; for(let k=r.a;k<r.b;k++) s+=en[k]; return s/Math.max(1,r.b-r.a); };
+  const remove=new Uint8Array(nF); const mark=r=>{ for(let k=r.a;k<r.b;k++) remove[k]=1; };
+  // 1) silence gaps >= min gap
+  for(const r of runs) if(r.v===0 && (r.b-r.a)/fps>=opts.minGapSec) mark(r);
+  // 2) fillers: short, isolated, lower-energy sounds (uh / um / mm / hmm / breaths)
+  if(opts.fillers){
+    for(let ri=0;ri<runs.length;ri++){ const r=runs[ri]; const dur=(r.b-r.a)/fps;
+      if(dur<0.05 || dur>0.75) continue;
+      const me=meanOf(r), prev=runs[ri-1], nx=runs[ri+1];
+      const pPause=!prev?0.5:(prev.v===0?(prev.b-prev.a)/fps:0);
+      const nPause=!nx?0.5:(nx.v===0?(nx.b-nx.a)/fps:0);
+      const sides=(pPause>=0.06?1:0)+(nPause>=0.06?1:0);
+      let filler=false;
+      if(r.v===1){                                       // voiced blip: um / uh / short mutter
+        if(sides>=2 && dur<=0.72 && me<speech*0.92) filler=true;
+        else if(sides>=1 && dur<=0.42 && me<speech*0.80) filler=true;
+      } else if(me>noise+range*0.06 && me<speech*0.55 && dur<=0.60 && sides>=1){
+        filler=true;                                     // quiet audible hum: mm / hmm / breath
+      }
+      if(filler){ mark(r);                               // absorb tiny pauses bracketing it -> clean cut
+        if(prev && prev.v===0 && (prev.b-prev.a)/fps<0.40) mark(prev);
+        if(nx   && nx.v===0   && (nx.b-nx.a)/fps<0.40)   mark(nx);
+      }
+    }
+  }
+  const out=[]; { let k=0; while(k<nF){ if(remove[k]){k++;continue;} let m=k; while(m<nF&&!remove[m])m++;
+    out.push([t0+k/fps, t0+m/fps]); k=m; } }
+  return out.filter(iv=>iv[1]-iv[0]>=0.06).map(iv=>[clamp(iv[0],t0,t1),clamp(iv[1],t0,t1)]);
+}
+$("#runAuto").addEventListener("click", async ()=>{
+  const seg=sel(); if(!seg){ toast("Select a clip first."); return; }
+  const src=srcOf(seg), btn=$("#runAuto"); btn.disabled=true; $("#autoMsg").textContent="Analyzing audio…";
+  try{ await ensurePCM(src); }
+  catch(err){ console.warn(err); $("#autoMsg").textContent="Couldn't read this clip's audio on this device."; btn.disabled=false; return; }
+  let keeps; try{ keeps=computeKeeps(src._pcm, src._sr, seg.in, seg.out,
+      { sens:(+$("#sensRange").value/100), minGapSec:(+$("#minGap").value/100), fillers:fillerOn }); }
+  catch(err){ console.warn(err); $("#autoMsg").textContent="Analysis failed."; btn.disabled=false; return; }
+  const origDur=segDur(seg), keepDur=keeps.reduce((s,k)=>s+(k[1]-k[0]),0);
+  if(!keeps.length){ $("#autoMsg").textContent="That clip is almost all silence — nothing to keep."; btn.disabled=false; return; }
+  if(origDur-keepDur<0.1){ $("#autoMsg").textContent="No gaps or fillers found at this setting."; btn.disabled=false; return; }
+  pushHistory();
+  const idx=timeline.indexOf(seg);
+  const newSegs=keeps.map(k=>({id:nextSeg++, sourceId:seg.sourceId, in:k[0], out:k[1], thumb:""}));
+  timeline.splice(idx,1,...newSegs); selId=newSegs[0].id;
+  renderStrip(); updateFinal(); updateToolbar(); syncTrimPanel(sel());
+  vpStop(); vpApply(segStart(idx),false); newSegs.forEach(makeThumbFor);
+  const cut=origDur-keepDur;
+  $("#autoMsg").textContent="Cut "+cut.toFixed(1)+"s · kept "+newSegs.length+" piece"+(newSegs.length>1?"s":"")+". Tap ↺ to undo.";
+  btn.disabled=false; toast("AutoCut removed "+cut.toFixed(1)+"s");
 });
 
 showEmpty();
